@@ -737,52 +737,89 @@ function beep(freq, dur, vol){
   } catch(e){}
 }
 
-/* ============================================================ PLAYER ============================================================ */
+/* ============================================================ PLAYER ============================================================
+   Tempo calculado pelo relógio (Date.now), não por contagem de ticks:
+   assim o cronômetro continua certo mesmo quando o navegador pausa a página em segundo plano.
+   Em segundo plano: áudio silencioso mantém o app ativo (Android), controles na tela de bloqueio,
+   aviso de fim de passo e tela mantida ligada enquanto o treino roda na frente. */
+function silentWavUrl(){
+  const rate = 8000, n = rate;                 // 1 segundo de silêncio, em loop
+  const buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0,'RIFF'); v.setUint32(4, 36 + n, true); w(8,'WAVE'); w(12,'fmt ');
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,rate,true); v.setUint32(28,rate,true); v.setUint16(32,1,true); v.setUint16(34,8,true);
+  w(36,'data'); v.setUint32(40,n,true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  const b = new Uint8Array(buf); let bin = '';
+  for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
+  return 'data:audio/wav;base64,' + btoa(bin);
+}
+
 const Player = {
   dia: null, idx: 0, state: 'ready', pausedFrom: null,
   remain: 0, total: 0, prepRemain: 0, lastBeep: -1, interval: null,
+  endAt: 0, prepEndAt: 0, leftMs: 0, autoTimer: null, demoKey: null,
+  audioEl: null, wakeLock: null, mediaBound: false,
 
   _circleLen(){ return 553; },
 
   open(dia, idx, autoStart){
+    this._clearTimers(); this._stop();
     this.dia = dia; this.idx = idx || 0;
     document.getElementById('player').classList.add('open');
+    this._bindMedia();
     this.loadStep();
-    if (autoStart && this.state === 'ready'){
-      setTimeout(() => this.play(), 400);
-    }
+    if (autoStart && this.state === 'ready'){ this.autoTimer = setTimeout(() => this.play(), 400); }
   },
   close(){
-    this._stop();
-    this.dia = null;
+    this._clearTimers(); this._stop();
+    this._keepAliveOff(); this._wakeOff();
+    this.dia = null; this.state = 'ready';
     document.getElementById('player').classList.remove('open');
+    this._mediaState('none');
   },
+  _clearTimers(){ clearTimeout(this.autoTimer); this.autoTimer = null; },
   passos(){ return TREINOS[this.dia].passos; },
   step(){ return this.passos()[this.idx]; },
 
   loadStep(){
-    this._stop();
+    this._stop(); this._clearTimers();
     const s = this.step();
-    this.total = s.dur || 0;
-    this.remain = this.total;
+    this.total = s.dur || 0; this.remain = this.total;
     this.state = s.dur > 0 ? 'ready' : 'manual';
-    this.lastBeep = -1;
-    this.pausedFrom = null;
+    this.lastBeep = -1; this.pausedFrom = null; this.leftMs = 0;
+    this._mediaMeta();
     this.render();
   },
+
   play(){
-    if (this.dia === null) return; // player já foi fechado
+    if (this.dia === null) return;
     if (this.state === 'ready'){
-      this.state = 'preparing'; this.prepRemain = 5; this.render();
-      beep(660, 0.15); this._start();
+      this.state = 'preparing';
+      this.prepRemain = 5;
+      this.prepEndAt = Date.now() + 5000;
+      beep(660, 0.15);
+      this._askNotify();
+      this._keepAliveOn(); this._wakeOn();
+      this._start(); this._mediaState('playing'); this.render();
     } else if (this.state === 'paused'){
-      this.state = this.pausedFrom || 'running'; this.pausedFrom = null; this.render();
-      this._start();
+      const now = Date.now();
+      if (this.pausedFrom === 'preparing') this.prepEndAt = now + this.leftMs;
+      else this.endAt = now + this.leftMs;
+      this.state = this.pausedFrom || 'running'; this.pausedFrom = null;
+      this._keepAliveOn(); this._wakeOn();
+      this._start(); this._mediaState('playing'); this.render();
     }
   },
   pause(){
     if (this.state === 'preparing' || this.state === 'running'){
-      this.pausedFrom = this.state; this.state = 'paused'; this._stop(); this.render();
+      const fim = this.state === 'preparing' ? this.prepEndAt : this.endAt;
+      this.leftMs = Math.max(0, fim - Date.now());
+      this.remain = Math.ceil(this.leftMs / 1000);
+      this.pausedFrom = this.state; this.state = 'paused';
+      this._stop(); this._keepAliveOff(); this._wakeOff();
+      this._mediaState('paused'); this.render();
     }
   },
   toggle(){
@@ -791,31 +828,51 @@ const Player = {
     else if (this.state === 'manual' || this.state === 'done') this.next();
   },
   next(){
+    this._clearTimers();
     if (this.idx < this.passos().length - 1){
       this.idx++; this.loadStep();
-      if (this.state === 'ready') setTimeout(() => { if (this.state === 'ready') this.play(); }, 500);
+      if (this.state === 'ready'){
+        this.autoTimer = setTimeout(() => { if (this.state === 'ready' && this.dia !== null) this.play(); }, 500);
+      }
     } else { this.close(); }
   },
   prev(){
+    this._clearTimers();
     if (this.idx > 0){ this.idx--; this.loadStep(); }
   },
-  _start(){ if (this.interval) return; this.interval = setInterval(() => this._tick(), 1000); },
+
+  _start(){ if (this.interval) return; this.interval = setInterval(() => this._tick(), 250); },
   _stop(){ if (this.interval){ clearInterval(this.interval); this.interval = null; } },
 
+  // Atualiza o estado a partir do relógio. Chamado a cada 250 ms e ao voltar para o app.
   _tick(){
+    if (this.dia === null){ this._stop(); return; }
+    const now = Date.now();
     if (this.state === 'preparing'){
-      this.prepRemain--;
-      if (this.prepRemain <= 0){ beep(880, 0.3, 0.2); this.state = 'running'; this.render(); }
-      else { beep(660, 0.15); this.render(); }
-    } else if (this.state === 'running'){
-      this.remain--;
-      if (this.remain <= 5 && this.remain > 0 && this.remain !== this.lastBeep){
-        beep(880, 0.1); this.lastBeep = this.remain;
+      const left = Math.max(0, Math.ceil((this.prepEndAt - now) / 1000));
+      if (left !== this.prepRemain && left > 0) beep(660, 0.15);
+      this.prepRemain = left;
+      if (now >= this.prepEndAt){
+        beep(880, 0.3, 0.2);
+        this.state = 'running'; this.remain = this.total; this.lastBeep = -1;
+        this.endAt = now + this.total * 1000;
+        this._mediaState('playing'); this.render();
+        return;
       }
-      if (this.remain <= 0){
-        this.remain = 0; beep(1046, 0.5, 0.25); this.state = 'done'; this._stop(); this.render();
-        setTimeout(() => { if (this.state === 'done' && this.dia !== null) this.next(); }, 1500);
-      } else { this.render(); }
+      this.render();
+    } else if (this.state === 'running'){
+      const left = Math.max(0, Math.ceil((this.endAt - now) / 1000));
+      this.remain = left;
+      if (left <= 5 && left > 0 && left !== this.lastBeep){ beep(880, 0.1); this.lastBeep = left; }
+      if (left <= 0){
+        this.remain = 0; beep(1046, 0.5, 0.25);
+        this.state = 'done'; this._stop();
+        this._notify('Passo concluído', this._proximoNome());
+        this.render();
+        this.autoTimer = setTimeout(() => { if (this.state === 'done' && this.dia !== null) this.next(); }, 1500);
+        return;
+      }
+      this.render();
     }
   },
 
@@ -861,16 +918,88 @@ const Player = {
     else if (this.state === 'paused') btn.textContent = '▶';
     else if (this.state === 'manual' || this.state === 'done') btn.textContent = '→';
 
+    // A demonstração só é trocada ao mudar de passo (trocar a cada tique reiniciaria a animação)
     const demoEl = document.getElementById('playerDemo');
-    if (s.gif && DEMOS[s.gif]){ demoEl.innerHTML = DEMOS[s.gif]; demoEl.style.display = 'flex'; }
-    else { demoEl.innerHTML = ''; demoEl.style.display = 'none'; }
+    const key = this.dia + '_' + this.idx;
+    if (this.demoKey !== key){
+      if (s.gif && DEMOS[s.gif]){ demoEl.innerHTML = DEMOS[s.gif]; demoEl.style.display = 'flex'; }
+      else { demoEl.innerHTML = ''; demoEl.style.display = 'none'; }
+      this.demoKey = key;
+    }
 
     document.getElementById('playerDots').innerHTML = this.passos().map((_, i) => {
       const cls = i < this.idx ? 'done' : (i === this.idx ? 'now' : '');
       return `<span class="dot ${cls}"></span>`;
     }).join('');
+  },
+
+  _proximoNome(){
+    const p = this.passos();
+    return p[this.idx + 1] ? 'Próximo: ' + p[this.idx + 1].nome : 'Treino concluído';
+  },
+
+  // ---- segundo plano ----
+  _keepAliveOn(){
+    if (!this.audioEl){
+      this.audioEl = new Audio(silentWavUrl());
+      this.audioEl.loop = true;
+    }
+    const p = this.audioEl.play();
+    if (p && p.catch) p.catch(() => {});
+  },
+  _keepAliveOff(){ if (this.audioEl) this.audioEl.pause(); },
+
+  _wakeOn(){
+    if (!('wakeLock' in navigator) || this.wakeLock) return;
+    navigator.wakeLock.request('screen').then(l => { this.wakeLock = l; }).catch(() => {});
+  },
+  _wakeOff(){
+    if (this.wakeLock){ try { this.wakeLock.release(); } catch(e){} }
+    this.wakeLock = null;
+  },
+
+  _askNotify(){
+    if ('Notification' in window && Notification.permission === 'default'){
+      try { Notification.requestPermission(); } catch(e){}
+    }
+  },
+  _notify(titulo, corpo){
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted'){
+      try { new Notification(titulo, { body: corpo, tag: 'taf-treino' }); } catch(e){}
+    }
+  },
+
+  _bindMedia(){
+    if (this.mediaBound || !('mediaSession' in navigator)) return;
+    this.mediaBound = true;
+    const ms = navigator.mediaSession;
+    try {
+      ms.setActionHandler('play', () => Player.toggle());
+      ms.setActionHandler('pause', () => Player.pause());
+      ms.setActionHandler('nexttrack', () => Player.next());
+      ms.setActionHandler('previoustrack', () => Player.prev());
+    } catch(e){}
+  },
+  _mediaMeta(){
+    if (!('mediaSession' in navigator) || this.dia === null) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: this.step().nome, artist: 'SEU TAF', album: TREINOS[this.dia].titulo
+      });
+    } catch(e){}
+  },
+  _mediaState(st){
+    if ('mediaSession' in navigator){ try { navigator.mediaSession.playbackState = st; } catch(e){} }
   }
 };
+
+// Ao voltar para o app, recalcula o tempo pelo relógio e readquire a tela ligada
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Player.dia !== null){
+    Player._tick();
+    if (Player.state === 'running' || Player.state === 'preparing') Player._wakeOn();
+  }
+});
 
 /* ============================================================ HELPERS ============================================================ */
 const $ = s => document.querySelector(s);
