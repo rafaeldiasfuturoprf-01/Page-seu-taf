@@ -253,7 +253,7 @@ nav button.active{color:var(--accent)}
     <input type="text" class="setup-input id-input" id="setupIdExisting" inputmode="numeric" placeholder="000" maxlength="3" autocomplete="off">
     <p class="setup-hint">Digite o ID que você recebeu quando criou o perfil.</p>
     <label class="setup-label" style="margin-top:22px">Seu nome <span style="color:var(--muted);font-weight:500;text-transform:none;letter-spacing:0">(opcional)</span></label>
-    <input type="text" class="setup-input" id="setupNomeExisting" placeholder="Ex: Rafael" maxlength="20" autocomplete="off">
+    <input type="text" class="setup-input" id="setupNomeExisting" placeholder="Ex: Rafael" maxlength="60" autocomplete="off">
     <p class="setup-hint">Preencha apenas se o app mostrar "Atleta [seu ID]".</p>
     <button class="btn-primary" id="btnEntrar" style="margin-top:24px">Entrar com este ID</button>
   </div>
@@ -417,7 +417,7 @@ const Storage = {
   },
 
   register(id, nome, token){ return this._api({ action:'register', userId:id, token, nome, inicio: hojeISO() }); },
-  login(id, token){ return this._api({ action:'login', userId:id, token, inicio: hojeISO() }); },
+  login(id, nome){ return this._api({ action:'login', userId:id, nome, inicio: hojeISO() }); },
 
   async fetchFromCloud(){
     const u = User.get(); if (!u) return null;
@@ -1058,28 +1058,21 @@ function mostrarModo(mode){
 $$('.setup-tab').forEach(tab => tab.onclick = () => mostrarModo(tab.dataset.mode));
 
 /* ============================================================ CRIAR PERFIL NOVO ============================================================ */
-function gerarToken(){
-  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const bytes = new Uint32Array(8); crypto.getRandomValues(bytes);
-  return Array.from(bytes, n => chars[n % chars.length]).join('');
-}
 async function completeSetupNew(){
   const nome = document.getElementById('setupNome').value.trim();
   if (nome.length < 2){ alert('Digite seu nome (mínimo 2 letras).'); return; }
   if (!selectedId){ alert('Escolha um ID.'); return; }
   const btn = document.getElementById('setupBtn'); const txt = btn.textContent;
   btn.disabled = true; btn.textContent = 'Criando…';
-  const token = gerarToken();
-  const r = await Storage.register(selectedId, nome, token);
+  const r = await Storage.register(selectedId, nome, '');
   btn.disabled = false; btn.textContent = txt;
   if (r.code === 'EXISTS'){ alert('Esse ID acabou de ser usado por outra pessoa. Vou gerar outras opções.'); renderIdOptions(); return; }
   if (r.status !== 'success'){ alert(r.message || 'Não foi possível criar o perfil. Verifique sua conexão e tente de novo.'); return; }
-  User.save({ nome, id: selectedId, token, criadoEm: new Date().toISOString() });
+  User.save({ nome, id: selectedId, criadoEm: new Date().toISOString() });
   Names.set(selectedId, nome);
   Storage.save({ inicio: hojeISO(), registros: [] });
   const oldKey = 'tafPRF_v1', newKey = `tafPRF_data_${selectedId}`;
   if (localStorage.getItem(oldKey) && !localStorage.getItem(newKey)){ localStorage.setItem(newKey, localStorage.getItem(oldKey)); localStorage.removeItem(oldKey); }
-  alert(`Seu código de acesso é:\n\n${token}\n\nGuarde este código. Ele será pedido para entrar com seu ID em outro aparelho.`);
   document.getElementById('setup').classList.remove('active');
   document.getElementById('app').classList.add('ready');
   showApp();
@@ -1088,21 +1081,20 @@ async function completeSetupNew(){
 /* ============================================================ ENTRAR COM ID EXISTENTE ============================================================ */
 async function completeSetupExisting(){
   const id = document.getElementById('setupIdExisting').value.trim();
+  const nomeDigitado = document.getElementById('setupNomeExisting').value.trim();
   if (!/^\d{3}$/.test(id)){ alert('O ID deve ter exatamente 3 números.'); return; }
-  const token = (prompt(`Código de acesso do ID ${id}:`) || '').trim();
-  if (!token) return;
+  if (nomeDigitado.length < 2){ alert('Digite o nome usado no cadastro.'); return; }
   const btn = document.getElementById('btnEntrar');
   btn.disabled = true; btn.textContent = 'Verificando…';
-  const r = await Storage.login(id, token);
+  const r = await Storage.login(id, nomeDigitado);
   btn.disabled = false; btn.textContent = 'Entrar com este ID';
   if (r.status !== 'success'){
-    const msgs = { AUTH:'Código de acesso incorreto.', NOUSER:'ID não encontrado.', TOKEN:'Código de acesso inválido (use de 6 a 20 letras ou números).' };
+    const msgs = { NOUSER:'ID não encontrado.', AUTH:'O nome não confere com este ID.' };
     alert(msgs[r.code] || r.message || 'Não foi possível entrar. Verifique sua conexão.');
     return;
   }
-  if (r.claimed) alert(`Código de acesso definido para este ID:\n\n${token}\n\nGuarde este código.`);
-  const nome = r.nome || `Atleta ${id}`;
-  User.save({ nome, id, token, criadoEm: new Date().toISOString() });
+  const nome = r.nome || nomeDigitado;
+  User.save({ nome, id, criadoEm: new Date().toISOString() });
   Names.set(id, nome);
   const antigo = Storage.load();
   Storage.save({ inicio: r.inicio || hojeISO(), registros: antigo.registros });
@@ -1156,9 +1148,7 @@ document.getElementById('setupIdExisting').addEventListener('keydown', e => { if
   if (window.stopSplashParticles) window.stopSplashParticles();
   setTimeout(() => {
     document.getElementById('splash').style.display = 'none';
-    const uAtual = User.get();
-    if (uAtual && !uAtual.token){ User.clear(); showSetup('existing'); }
-    else if (uAtual) showApp(); else showSetup('new');
+    if (User.get()) showApp(); else showSetup('new');
   }, 560);
 })();
 </script>
