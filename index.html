@@ -771,6 +771,7 @@ const Player = {
     this.render();
   },
   play(){
+    if (this.dia === null) return; // player já foi fechado
     if (this.state === 'ready'){
       this.state = 'preparing'; this.prepRemain = 5; this.render();
       beep(660, 0.15); this._start();
