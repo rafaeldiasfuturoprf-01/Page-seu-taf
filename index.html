@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#fff8f0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>TAF PRF</title>
+<title>SEU TAF</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
 :root{
@@ -60,6 +60,12 @@ body{background:var(--bg3); color:var(--txt); font-family:-apple-system,BlinkMac
 #setup.active{display:flex}
 #setup.fade-in{animation:fade .4s ease}
 .setup-hero{text-align:center; padding:20px 0 24px}
+.setup-icon-wrap{position:relative; width:150px; height:150px; margin:0 auto 20px}
+.setup-icon-ring{position:absolute; inset:-10px; border-radius:38px; border:2px solid rgba(249,115,22,.4); animation:iconPulse 2s ease-out infinite; pointer-events:none}
+@keyframes iconPulse{0%{transform:scale(.9); opacity:.9}100%{transform:scale(1.3); opacity:0}}
+.setup-icon-wrap .setup-icon{position:relative; z-index:1; margin:0; width:150px; height:150px; padding:14px; border-radius:28px; background:linear-gradient(135deg,#fed7aa,#fecaca); display:flex; align-items:center; justify-content:center; box-shadow:0 10px 30px rgba(249,115,22,.2); transition:opacity .3s ease, transform .3s ease}
+.setup-icon-wrap .setup-icon svg{width:100%; height:100%}
+.setup-icon.swap{opacity:0; transform:scale(.6) rotate(-12deg)}
 .setup-icon{width:80px; height:80px; border-radius:24px; background:linear-gradient(135deg,#fed7aa,#fecaca); display:flex; align-items:center; justify-content:center; font-size:42px; margin:0 auto 20px; box-shadow:0 10px 30px rgba(249,115,22,.2)}
 .setup-hero h1{font-size:24px; font-weight:800; margin:0 0 8px; color:var(--txt)}
 .setup-hero p{font-size:14px; color:var(--muted); margin:0; font-weight:500}
@@ -216,12 +222,11 @@ nav button.active{color:var(--accent)}
 <div id="splash">
   <canvas id="splashCanvas"></canvas>
   <div class="splash-rings"><div class="ring ring-1"></div><div class="ring ring-2"></div><div class="ring ring-3"></div></div>
-  <div class="splash-bars"><span></span><span></span><span></span><span></span><span></span></div>
   <div class="splash-stage">
     <div class="splash-logo">
-      <span class="letter">T</span><span class="letter">A</span><span class="letter">F</span>
+      <span class="letter">S</span><span class="letter">E</span><span class="letter">U</span>
       <span class="letter gap"></span>
-      <span class="letter accent">P</span><span class="letter accent">R</span><span class="letter accent">F</span>
+      <span class="letter accent">T</span><span class="letter accent">A</span><span class="letter accent">F</span>
     </div>
     <div class="splash-tagline">Treine · Evolua · Passe</div>
   </div>
@@ -231,17 +236,20 @@ nav button.active{color:var(--accent)}
 
 <div id="setup">
   <div class="setup-hero">
-    <div class="setup-icon">🏃</div>
-    <h1>Bem-vindo ao TAF PRF</h1>
-    <p id="setupSub">Como você quer entrar?</p>
+    <div class="setup-icon-wrap">
+      <span class="setup-icon-ring"></span>
+      <div class="setup-icon" id="setupIcon"></div>
+    </div>
+    <h1>Bem-vindo ao SEU TAF</h1>
+    <p id="setupSub">Crie seu perfil ou entre com seu ID.</p>
   </div>
   <div class="setup-tabs">
-    <button class="setup-tab active" data-mode="new" type="button">Sou novo</button>
-    <button class="setup-tab" data-mode="existing" type="button">Já tenho ID</button>
+    <button class="setup-tab active" data-mode="new" type="button">Criar perfil</button>
+    <button class="setup-tab" data-mode="existing" type="button">Entrar</button>
   </div>
   <div id="setupModeNew">
     <label class="setup-label">Seu nome</label>
-    <input type="text" class="setup-input" id="setupNome" placeholder="Ex: Rafael" maxlength="20" autocomplete="off">
+    <input type="text" class="setup-input" id="setupNome" placeholder="Ex: Rafael" maxlength="60" autocomplete="off">
     <label class="setup-label" style="margin-top:22px">Escolha seu ID</label>
     <p class="setup-hint" style="margin:0 0 12px">Anote o ID — ele é sua chave para voltar depois.</p>
     <div class="id-options" id="idOptions"></div>
@@ -251,10 +259,10 @@ nav button.active{color:var(--accent)}
   <div id="setupModeExisting" style="display:none">
     <label class="setup-label">Seu ID (3 números)</label>
     <input type="text" class="setup-input id-input" id="setupIdExisting" inputmode="numeric" placeholder="000" maxlength="3" autocomplete="off">
-    <p class="setup-hint">Digite o ID que você recebeu quando criou o perfil.</p>
-    <label class="setup-label" style="margin-top:22px">Seu nome <span style="color:var(--muted);font-weight:500;text-transform:none;letter-spacing:0">(opcional)</span></label>
-    <input type="text" class="setup-input" id="setupNomeExisting" placeholder="Ex: Rafael" maxlength="60" autocomplete="off">
-    <p class="setup-hint">Preencha apenas se o app mostrar "Atleta [seu ID]".</p>
+    <p class="setup-hint">O ID de 3 números que você anotou ao criar o perfil.</p>
+    <label class="setup-label" style="margin-top:22px">Seu nome</label>
+    <input type="text" class="setup-input" id="setupNomeExisting" placeholder="O mesmo nome do cadastro" maxlength="60" autocomplete="off">
+    <p class="setup-hint">Use exatamente o nome que você digitou ao criar o perfil.</p>
     <button class="btn-primary" id="btnEntrar" style="margin-top:24px">Entrar com este ID</button>
   </div>
 </div>
@@ -262,7 +270,7 @@ nav button.active{color:var(--accent)}
 <div id="app">
   <header>
     <div class="top">
-      <h1>TAF <span>PRF</span></h1>
+      <h1>SEU <span>TAF</span></h1>
       <button class="avatar" id="avatar">R</button>
     </div>
     <div class="phase" id="hFase">Adaptação · Semana 1</div>
@@ -585,112 +593,114 @@ const TREINOS = {
   ]},
 };
 
-/* ============================================================ DEMOS ANIMADAS ============================================================ */
-const DEMOS = {
-  barra: `<svg viewBox="0 0 140 180" xmlns="http://www.w3.org/2000/svg">
-    <line x1="20" y1="32" x2="120" y2="32" stroke="#2d1810" stroke-width="5" stroke-linecap="round"/>
-    <circle cx="70" cy="60" r="11" fill="#f97316"><animate attributeName="cy" values="60;40;60" dur="2.4s" repeatCount="indefinite"/></circle>
-    <line x1="70" y1="71" x2="70" y2="105" stroke="#f97316" stroke-width="6" stroke-linecap="round">
-      <animate attributeName="y1" values="71;51;71" dur="2.4s" repeatCount="indefinite"/>
-      <animate attributeName="y2" values="105;85;105" dur="2.4s" repeatCount="indefinite"/>
-    </line>
-    <line x1="70" y1="72" x2="52" y2="32" stroke="#f97316" stroke-width="5" stroke-linecap="round">
-      <animate attributeName="y1" values="72;52;72" dur="2.4s" repeatCount="indefinite"/>
-    </line>
-    <line x1="70" y1="72" x2="88" y2="32" stroke="#f97316" stroke-width="5" stroke-linecap="round">
-      <animate attributeName="y1" values="72;52;72" dur="2.4s" repeatCount="indefinite"/>
-    </line>
-    <line x1="70" y1="105" x2="58" y2="140" stroke="#f97316" stroke-width="5" stroke-linecap="round">
-      <animate attributeName="y1" values="105;85;105" dur="2.4s" repeatCount="indefinite"/>
-      <animate attributeName="y2" values="140;120;140" dur="2.4s" repeatCount="indefinite"/>
-    </line>
-    <line x1="70" y1="105" x2="82" y2="140" stroke="#f97316" stroke-width="5" stroke-linecap="round">
-      <animate attributeName="y1" values="105;85;105" dur="2.4s" repeatCount="indefinite"/>
-      <animate attributeName="y2" values="140;120;140" dur="2.4s" repeatCount="indefinite"/>
-    </line>
-  </svg>`,
-
-  abdominal: `<svg viewBox="0 0 160 120" xmlns="http://www.w3.org/2000/svg">
-    <line x1="10" y1="100" x2="150" y2="100" stroke="#2d1810" stroke-width="2" stroke-opacity="0.2"/>
-    <line x1="100" y1="90" x2="60" y2="90" stroke="#f97316" stroke-width="6" stroke-linecap="round"/>
-    <line x1="60" y1="90" x2="60" y2="70" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-    <g>
-      <animateTransform attributeName="transform" type="rotate" values="0 100 90; -50 100 90; 0 100 90" dur="2.4s" repeatCount="indefinite"/>
-      <line x1="100" y1="90" x2="140" y2="90" stroke="#f97316" stroke-width="6" stroke-linecap="round"/>
-      <circle cx="152" cy="90" r="11" fill="#f97316"/>
-    </g>
-  </svg>`,
-
-  salto: `<svg viewBox="0 0 140 180" xmlns="http://www.w3.org/2000/svg">
-    <line x1="10" y1="160" x2="130" y2="160" stroke="#2d1810" stroke-width="3" stroke-opacity="0.3"/>
-    <g>
-      <animateTransform attributeName="transform" type="translate" values="0 0; 0 -30; 0 0" dur="1.6s" repeatCount="indefinite"/>
-      <circle cx="70" cy="90" r="12" fill="#f97316"/>
-      <line x1="70" y1="102" x2="70" y2="135" stroke="#f97316" stroke-width="6" stroke-linecap="round"/>
-      <line x1="70" y1="115" x2="52" y2="105" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-      <line x1="70" y1="115" x2="88" y2="105" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-      <line x1="70" y1="135" x2="58" y2="158" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-      <line x1="70" y1="135" x2="82" y2="158" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-    </g>
-  </svg>`,
-
-  shuttle: `<svg viewBox="0 0 140 120" xmlns="http://www.w3.org/2000/svg">
-    <line x1="10" y1="100" x2="130" y2="100" stroke="#2d1810" stroke-width="3" stroke-opacity="0.3"/>
-    <line x1="20" y1="100" x2="20" y2="80" stroke="#2d1810" stroke-width="4" stroke-linecap="round"/>
-    <line x1="120" y1="100" x2="120" y2="80" stroke="#2d1810" stroke-width="4" stroke-linecap="round"/>
-    <g>
-      <animateTransform attributeName="transform" type="translate" values="0 0; 40 0; 0 0" dur="2s" repeatCount="indefinite"/>
-      <circle cx="70" cy="60" r="10" fill="#f97316"/>
-      <line x1="70" y1="70" x2="70" y2="90" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-      <line x1="70" y1="90" x2="60" y2="105" stroke="#f97316" stroke-width="4" stroke-linecap="round"/>
-      <line x1="70" y1="90" x2="80" y2="105" stroke="#f97316" stroke-width="4" stroke-linecap="round"/>
-    </g>
-  </svg>`,
-
-  corrida: `<svg viewBox="0 0 140 160" xmlns="http://www.w3.org/2000/svg">
-    <line x1="10" y1="140" x2="130" y2="140" stroke="#2d1810" stroke-width="3" stroke-opacity="0.3"/>
-    <circle cx="70" cy="60" r="11" fill="#f97316"/>
-    <line x1="70" y1="71" x2="70" y2="105" stroke="#f97316" stroke-width="6" stroke-linecap="round"/>
-    <line x1="70" y1="85" x2="52" y2="95" stroke="#f97316" stroke-width="5" stroke-linecap="round">
-      <animate attributeName="x2" values="52; 88; 52" dur="0.5s" repeatCount="indefinite"/>
-    </line>
-    <line x1="70" y1="85" x2="88" y2="95" stroke="#f97316" stroke-width="5" stroke-linecap="round">
-      <animate attributeName="x2" values="88; 52; 88" dur="0.5s" repeatCount="indefinite"/>
-    </line>
-    <line x1="70" y1="105" x2="55" y2="138" stroke="#f97316" stroke-width="5" stroke-linecap="round">
-      <animate attributeName="x2" values="55; 85; 55" dur="0.5s" repeatCount="indefinite"/>
-    </line>
-    <line x1="70" y1="105" x2="85" y2="138" stroke="#f97316" stroke-width="5" stroke-linecap="round">
-      <animate attributeName="x2" values="85; 55; 85" dur="0.5s" repeatCount="indefinite"/>
-    </line>
-  </svg>`,
-
-  agachamento: `<svg viewBox="0 0 140 160" xmlns="http://www.w3.org/2000/svg">
-    <line x1="10" y1="140" x2="130" y2="140" stroke="#2d1810" stroke-width="3" stroke-opacity="0.3"/>
-    <g>
-      <animateTransform attributeName="transform" type="translate" values="0 0; 0 30; 0 0" dur="2s" repeatCount="indefinite"/>
-      <circle cx="70" cy="60" r="11" fill="#f97316"/>
-      <line x1="70" y1="71" x2="70" y2="105" stroke="#f97316" stroke-width="6" stroke-linecap="round"/>
-      <line x1="70" y1="80" x2="52" y2="70" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-      <line x1="70" y1="80" x2="88" y2="70" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-      <line x1="70" y1="105" x2="58" y2="140" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-      <line x1="70" y1="105" x2="82" y2="140" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-    </g>
-  </svg>`,
-
-  afundo: `<svg viewBox="0 0 160 140" xmlns="http://www.w3.org/2000/svg">
-    <line x1="10" y1="120" x2="150" y2="120" stroke="#2d1810" stroke-width="3" stroke-opacity="0.3"/>
-    <g>
-      <animateTransform attributeName="transform" type="translate" values="0 0; 0 25; 0 0" dur="2s" repeatCount="indefinite"/>
-      <circle cx="80" cy="50" r="11" fill="#f97316"/>
-      <line x1="80" y1="61" x2="80" y2="90" stroke="#f97316" stroke-width="6" stroke-linecap="round"/>
-      <line x1="80" y1="70" x2="62" y2="80" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-      <line x1="80" y1="70" x2="98" y2="80" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-      <line x1="80" y1="90" x2="60" y2="120" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-      <line x1="80" y1="90" x2="100" y2="120" stroke="#f97316" stroke-width="5" stroke-linecap="round"/>
-    </g>
-  </svg>`,
+/* ============================================================ DEMOS ANIMADAS (silhueta articulada) ============================================================
+   Cada exercício é uma sequência de poses: quadril, inclinação do tronco, mãos e pés.
+   Braços e pernas são calculados por cinemática inversa, então os movimentos ficam naturais.
+   Silhueta lateral: lado próximo em laranja, lado distante em tom mais escuro e transparente.
+   Articulações são círculos de mesma cor nas juntas, para o corpo parecer contínuo. */
+const DEMO_POSES = {
+  barra: { dur: 3.2, equip: 'bar', frames: [
+    { hip:[80,116], t:0, wr:[80,28], an:[92,160] },            // pendurado, pernas levemente dobradas
+    { hip:[80,76],  t:3, wr:[80,28], an:[94,140] },            // queixo acima da barra
+  ]},
+  abdominal: { dur: 3.0, frames: [
+    { hip:[120,166], t:-90, wr:[64,164], an:[156,176], eb:1 },  // deitado, mãos atrás da cabeça
+    { hip:[120,166], t:-40, wr:[86,128], an:[156,176], eb:1 },  // subindo
+  ]},
+  salto: { dur: 2.4, frames: [
+    { hip:[70,112],  t:18, wr:[56,124],  an:[72,178] },        // agachado, braços para trás
+    { hip:[96,100],  t:26, wr:[118,84],  an:[98,178] },        // impulsão
+    { hip:[118,90],  t:14, wr:[142,74],  an:[146,126] },       // voo
+    { hip:[134,116], t:8,  wr:[128,126], an:[146,178] },       // aterrissagem
+  ]},
+  shuttle: { dur: 1.6, frames: [
+    { hip:[82,128], t:28, wr:[104,142], an:[66,178], wrF:[70,130], anF:[98,176] },
+    { hip:[84,128], t:28, wr:[70,132],  an:[98,176], wrF:[104,142], anF:[66,178] },
+  ]},
+  corrida: { dur: 0.9, frames: [
+    { hip:[80,122], t:6, wr:[104,132], an:[106,164], wrF:[58,126], anF:[58,178] },
+    { hip:[80,118], t:6, wr:[58,126],  an:[58,178],  wrF:[104,132], anF:[106,164] },
+  ]},
+  agachamento: { dur: 2.6, frames: [
+    { hip:[80,106], t:0,  wr:[108,98],  an:[80,178] },         // em pé
+    { hip:[70,140], t:32, wr:[112,118], an:[84,178] },         // agachado
+  ]},
+  afundo: { dur: 2.4, frames: [
+    { hip:[80,106], t:0, wr:[82,140], an:[90,178], wrF:[78,142], anF:[66,178] },   // em pé
+    { hip:[80,132], t:4, wr:[82,146], an:[104,178], wrF:[78,148], anF:[42,178] },  // afundo
+  ]},
 };
+
+// Cinemática inversa de 2 segmentos. bend = -1 faz joelho/cotovelo para a frente.
+function demoIK(root, target, l1, l2, bend) {
+  let dx = target[0] - root[0], dy = target[1] - root[1];
+  let d = Math.hypot(dx, dy) || 0.001;
+  const maxD = l1 + l2 - 0.5, minD = Math.abs(l1 - l2) + 1;
+  if (d > maxD) { dx *= maxD / d; dy *= maxD / d; d = maxD; }
+  if (d < minD) { dx *= minD / d; dy *= minD / d; d = minD; }
+  const base = Math.atan2(dy, dx);
+  const cosA = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
+  const a = Math.acos(Math.max(-1, Math.min(1, cosA)));
+  const ang = base + bend * a;
+  return { mid: [root[0] + l1 * Math.cos(ang), root[1] + l1 * Math.sin(ang)], end: [root[0] + dx, root[1] + dy] };
+}
+
+// Calcula todas as articulações de uma pose. shift desloca o lado distante.
+function demoSkel(p, shift) {
+  const hip = [p.hip[0] + shift, p.hip[1]];
+  const t = p.t * Math.PI / 180;
+  const dir = [Math.sin(t), -Math.cos(t)];
+  const neck = [hip[0] + 46 * dir[0], hip[1] + 46 * dir[1]];   // ombro
+  const head = [neck[0] + 17 * dir[0], neck[1] + 17 * dir[1]]; // centro da cabeça
+  const arm = demoIK(neck, [p.wr[0] + shift, p.wr[1]], 24, 22, p.eb || -1);
+  const leg = demoIK(hip, [p.an[0] + shift, p.an[1]], 36, 34, -1);
+  return { hip, neck, head, elb: arm.mid, wr: arm.end, knee: leg.mid, ank: leg.end };
+}
+
+function demoBuild(def) {
+  const fmt = v => v.toFixed(1);
+  const frames = def.frames.concat([def.frames[0]]);           // volta ao início sem salto
+  const n = frames.length;
+  const keyTimes = frames.map((_, i) => (i / (n - 1)).toFixed(3)).join(';');
+  const splines = new Array(n - 1).fill('0.42 0 0.58 1').join(';');
+  const anim = (vals, attr) => `<animate attributeName="${attr}" values="${vals.join(';')}" keyTimes="${keyTimes}" calcMode="spline" keySplines="${splines}" dur="${def.dur}s" repeatCount="indefinite"/>`;
+
+  const parts = (shift, color, opacity) => {
+    const S = frames.map(f => demoSkel(
+      { hip:f.hip, t:f.t, wr: shift === 0 ? f.wr : (f.wrF || f.wr), an: shift === 0 ? f.an : (f.anF || f.an) }, shift));
+    // membros como linhas grossas com pontas arredondadas
+    const limbs = [
+      ['neck', 'head', 7], ['hip', 'neck', 18], ['neck', 'elb', 9],
+      ['elb', 'wr', 7.5], ['hip', 'knee', 13], ['knee', 'ank', 10],
+    ];
+    let out = '';
+    limbs.forEach(([a, b, w]) => {
+      const vals = S.map(s => `M${fmt(s[a][0])} ${fmt(s[a][1])} L${fmt(s[b][0])} ${fmt(s[b][1])}`);
+      out += `<path d="${vals[0]}" stroke="${color}" stroke-width="${w}" stroke-linecap="round" fill="none" opacity="${opacity}">${anim(vals, 'd')}</path>`;
+    });
+    // articulações: círculos da mesma cor, para não haver emendas aparentes
+    const joints = [['hip', 9], ['neck', 9], ['elb', 4.5], ['wr', 3.8], ['knee', 6.5], ['ank', 5]];
+    joints.forEach(([k, r]) => {
+      const xs = S.map(s => fmt(s[k][0])), ys = S.map(s => fmt(s[k][1]));
+      out += `<circle cx="${xs[0]}" cy="${ys[0]}" r="${r}" fill="${color}" opacity="${opacity}">${anim(xs, 'cx')}${anim(ys, 'cy')}</circle>`;
+    });
+    // cabeça
+    const hx = S.map(s => fmt(s.head[0])), hy = S.map(s => fmt(s.head[1]));
+    out += `<circle cx="${hx[0]}" cy="${hy[0]}" r="10" fill="${color}" opacity="${opacity}">${anim(hx, 'cx')}${anim(hy, 'cy')}</circle>`;
+    return out;
+  };
+
+  const equip = def.equip === 'bar'
+    ? '<line x1="16" y1="28" x2="144" y2="28" stroke="#2d1810" stroke-width="5" stroke-linecap="round"/>' : '';
+  return `<svg viewBox="0 0 160 190" xmlns="http://www.w3.org/2000/svg">
+    <line x1="10" y1="181" x2="150" y2="181" stroke="#2d1810" stroke-width="2" stroke-opacity="0.2" stroke-linecap="round"/>
+    ${equip}
+    ${parts(-5, '#9a3412', 0.55)}
+    ${parts(0, '#ea580c', 1)}
+  </svg>`;
+}
+
+const DEMOS = Object.fromEntries(Object.entries(DEMO_POSES).map(([k, v]) => [k, demoBuild(v)]));
 
 /* ============================================================ BEEP ============================================================ */
 let _audioCtx = null;
@@ -1052,7 +1062,7 @@ function mostrarModo(mode){
   $$('.setup-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
   document.getElementById('setupModeNew').style.display = mode === 'new' ? 'block' : 'none';
   document.getElementById('setupModeExisting').style.display = mode === 'existing' ? 'block' : 'none';
-  document.getElementById('setupSub').textContent = mode === 'new' ? 'Primeiro acesso. Crie seu perfil.' : 'Já usa o app? Entre com seu ID.';
+  document.getElementById('setupSub').textContent = mode === 'new' ? 'Escolha um nome e um ID. Anote o ID: ele é sua chave para entrar em outro aparelho.' : 'Digite o ID e o nome que você usou no cadastro.';
   setTimeout(() => { const el = mode === 'new' ? document.getElementById('setupNome') : document.getElementById('setupIdExisting'); if (el) el.focus(); }, 200);
 }
 $$('.setup-tab').forEach(tab => tab.onclick = () => mostrarModo(tab.dataset.mode));
@@ -1139,6 +1149,26 @@ document.getElementById('setupIdExisting').addEventListener('input', e => { e.ta
 document.getElementById('setupIdExisting').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('btnEntrar').click(); });
 
 /* ============================================================ BOOT ============================================================ */
+/* ============================================================ ÍCONE DINÂMICO DO INÍCIO ============================================================ */
+const SETUP_DEMOS = Object.keys(DEMOS);
+let setupDemoIdx = 0;
+function mostrarSetupDemo(){
+  const el = document.getElementById('setupIcon');
+  if (!el) return;
+  el.innerHTML = DEMOS[SETUP_DEMOS[setupDemoIdx]];
+  el.style.opacity = '1'; el.style.transform = 'none';
+}
+mostrarSetupDemo();
+setInterval(() => {
+  const el = document.getElementById('setupIcon');
+  if (!el || !document.getElementById('setup').classList.contains('active')) return;
+  el.style.opacity = '0'; el.style.transform = 'scale(.9)';
+  setTimeout(() => {
+    setupDemoIdx = (setupDemoIdx + 1) % SETUP_DEMOS.length;
+    mostrarSetupDemo();
+  }, 300);
+}, 3600);
+
 (async function boot(){
   initSplashParticles();
   const splashPromise = new Promise(r => setTimeout(r, 3000));
