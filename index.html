@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#fff8f0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>SEU TAF</title>
+<title>MEU TAF</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
 :root{
@@ -236,7 +236,7 @@ nav button.active{color:var(--accent)}
   <div class="splash-rings"><div class="ring ring-1"></div><div class="ring ring-2"></div><div class="ring ring-3"></div></div>
   <div class="splash-stage">
     <div class="splash-logo">
-      <span class="letter">S</span><span class="letter">E</span><span class="letter">U</span>
+      <span class="letter">M</span><span class="letter">E</span><span class="letter">U</span>
       <span class="letter gap"></span>
       <span class="letter accent">T</span><span class="letter accent">A</span><span class="letter accent">F</span>
     </div>
@@ -249,7 +249,7 @@ nav button.active{color:var(--accent)}
 <div id="setup">
   <div class="setup-hero">
     <div class="setup-logo">
-      <span class="letter">S</span><span class="letter">E</span><span class="letter">U</span>
+      <span class="letter">M</span><span class="letter">E</span><span class="letter">U</span>
       <span class="letter gap"></span>
       <span class="letter accent">T</span><span class="letter accent">A</span><span class="letter accent">F</span>
     </div>
@@ -284,7 +284,7 @@ nav button.active{color:var(--accent)}
 <div id="app">
   <header>
     <div class="top">
-      <h1>SEU <span>TAF</span></h1>
+      <h1>MEU <span>TAF</span></h1>
       <button class="avatar" id="avatar">R</button>
     </div>
     <div class="phase" id="hFase">Adaptação · Semana 1</div>
@@ -834,7 +834,7 @@ const Player = {
       if (this.state === 'ready'){
         this.autoTimer = setTimeout(() => { if (this.state === 'ready' && this.dia !== null) this.play(); }, 500);
       }
-    } else { this.close(); }
+    } else { const d = this.dia; this.close(); Fechamento.abrir(d); }
   },
   prev(){
     this._clearTimers();
@@ -984,7 +984,7 @@ const Player = {
     if (!('mediaSession' in navigator) || this.dia === null) return;
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: this.step().nome, artist: 'SEU TAF', album: TREINOS[this.dia].titulo
+        title: this.step().nome, artist: 'MEU TAF', album: TREINOS[this.dia].titulo
       });
     } catch(e){}
   },
@@ -1000,6 +1000,85 @@ document.addEventListener('visibilitychange', () => {
     if (Player.state === 'running' || Player.state === 'preparing') Player._wakeOn();
   }
 });
+
+/* ============================================================ FECHAMENTO DO TREINO (testes do TAF) ============================================================
+   Ao concluir o treino, pergunta os resultados dos testes do TAF que estavam no treino do dia. */
+const Fechamento = {
+  testesDoDia(dia){
+    const t = TREINOS[dia];
+    if (!t) return [];
+    const ids = new Set(t.passos.map(p => p.gif).filter(Boolean));
+    return EXERCICIOS.filter(e => ids.has(e.id));
+  },
+  _el(){
+    let el = document.getElementById('fechOverlay');
+    if (!el){
+      el = document.createElement('div');
+      el.id = 'fechOverlay';
+      el.innerHTML = `<style>
+        #fechOverlay{position:fixed;inset:0;z-index:200;display:none;align-items:flex-end;justify-content:center}
+        #fechOverlay.open{display:flex}
+        #fechOverlay .fech-bg{position:absolute;inset:0;background:rgba(45,24,16,.45)}
+        #fechOverlay .fech-card{position:relative;width:100%;max-width:520px;max-height:88vh;overflow:auto;background:#fff;border-radius:24px 24px 0 0;padding:22px 20px 26px;box-shadow:0 -10px 40px rgba(0,0,0,.2)}
+        #fechOverlay .fech-title{font-size:20px;font-weight:900;color:#2d1810}
+        #fechOverlay .fech-sub{font-size:13px;color:#8a6e62;margin:6px 0 16px;line-height:1.4}
+        #fechOverlay .fech-row{margin-bottom:14px}
+        #fechOverlay .fech-row label{display:block;font-weight:800;font-size:14px;color:#2d1810;margin-bottom:6px}
+        #fechOverlay .fech-row label small{font-weight:600;color:#8a6e62}
+        #fechOverlay .fech-row input{width:100%;box-sizing:border-box;font-size:18px;font-weight:800;padding:12px 14px;border:1.5px solid #fed7aa;border-radius:14px;background:#fffaf5;color:#2d1810}
+        #fechOverlay .fech-row input:focus{outline:none;border-color:#f97316}
+        #fechOverlay .fech-hint{font-size:12px;color:#8a6e62;margin-top:4px}
+        #fechOverlay .fech-actions{display:flex;gap:10px;margin-top:8px}
+        #fechOverlay .fech-actions button{flex:1;padding:14px;border-radius:14px;font-weight:800;font-size:15px;border:none;cursor:pointer}
+        #fechOverlay .fech-skip{background:#fff5ec;color:#8a6e62}
+        #fechOverlay .fech-save{background:#f97316;color:#fff}
+      </style><div class="fech-bg" onclick="Fechamento.fechar()"></div><div class="fech-card"></div>`;
+      document.body.appendChild(el);
+    }
+    return el;
+  },
+  abrir(dia){
+    const testes = this.testesDoDia(dia);
+    if (!testes.length){ toast('Treino concluído ✓'); return; }
+    const el = this._el();
+    el.querySelector('.fech-card').innerHTML = `
+      <div class="fech-title">Treino concluído! 🎉</div>
+      <div class="fech-sub">Registre os testes do TAF que você mediu hoje. Deixe em branco o que não fez.</div>
+      ${testes.map(e => {
+        const m = melhor(e.id);
+        const ref = m === null ? 'Ainda sem registros' : `Melhor atual: ${fmt(m, e.dec)} ${e.un}`;
+        return `<div class="fech-row">
+          <label for="fech_${e.id}">${e.icone} ${e.nome} <small>(${e.un})</small></label>
+          <input id="fech_${e.id}" data-id="${e.id}" type="text" inputmode="decimal" placeholder="Ex.: ${m === null ? fmt(e.meta12, e.dec) : fmt(m, e.dec)}" autocomplete="off">
+          <div class="fech-hint">${ref} · Meta 12: ${fmt(e.meta12, e.dec)} ${e.un}</div>
+        </div>`;
+      }).join('')}
+      <div class="fech-actions">
+        <button class="fech-skip" onclick="Fechamento.fechar()">Agora não</button>
+        <button class="fech-save" onclick="Fechamento.salvar()">Salvar testes</button>
+      </div>`;
+    el.classList.add('open');
+    setTimeout(() => { const i = el.querySelector('input'); if (i) i.focus(); }, 300);
+  },
+  fechar(){ const el = document.getElementById('fechOverlay'); if (el) el.classList.remove('open'); },
+  async salvar(){
+    const el = document.getElementById('fechOverlay');
+    const itens = [...el.querySelectorAll('input[data-id]')]
+      .map(i => ({ id: i.dataset.id, raw: i.value.trim().replace(',', '.') }))
+      .filter(x => x.raw !== '');
+    if (!itens.length){ this.fechar(); return; }
+    if (itens.some(x => isNaN(parseFloat(x.raw)))){ toast('Confira os valores preenchidos', true); return; }
+    this.fechar();
+    let salvos = 0; const erros = [];
+    for (const it of itens){
+      const r = await Storage.addRegistro(it.id, parseFloat(it.raw));
+      if (r.ok || (r.msg || '').includes('aparelho')) salvos++; else erros.push(r.msg);
+    }
+    renderAll();
+    if (erros.length) toast(`Salvos ${salvos}. ${erros[0]}`, true);
+    else toast(`${salvos} teste(s) registrado(s) ✓`);
+  }
+};
 
 /* ============================================================ HELPERS ============================================================ */
 const $ = s => document.querySelector(s);
@@ -1050,6 +1129,7 @@ function renderHoje(){
       </div>
     </div>
     <button class="btn-primary" onclick="Player.open(${dia}, 0, true)" style="margin-bottom:12px">▶ Iniciar treino completo</button>
+    ${Fechamento.testesDoDia(dia).length ? `<button class="btn-primary" onclick="Fechamento.abrir(${dia})" style="margin-bottom:12px;background:#fff;color:#ea580c;border:1.5px solid #ea580c">📝 Registrar testes do TAF</button>` : ''}
     <div class="card-title" style="margin-bottom:8px">Sequência (${passos.length} passos · ${totalMin} min)</div>
     <div class="step-list">
       ${passos.map((p, i) => {
