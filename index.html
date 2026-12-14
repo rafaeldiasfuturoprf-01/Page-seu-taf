@@ -458,7 +458,7 @@ const Storage = {
     const cloudIds = new Set(result.records.map(r => String(r.id)));
     const pendDel = this._pendDel(u.id);
     const pendentes = local.registros.filter(r => r.pendente && !cloudIds.has(String(r.id)));
-    this.save({ inicio: result.inicio || local.inicio, registros: result.records.filter(r => !pendDel.includes(String(r.id))).concat(pendentes) });
+    this.save({ inicio: result.inicio || local.inicio, registros: result.records.filter(r => !pendDel.includes(String(r.id))).concat(pendentes, local.registros.filter(r => r.demo)) });
     return this.load();
   },
 
@@ -772,7 +772,7 @@ const Player = {
   },
   play(){
     if (this.state === 'ready'){
-      this.state = 'preparing'; this.prepRemain = 3; this.render();
+      this.state = 'preparing'; this.prepRemain = 5; this.render();
       beep(660, 0.15); this._start();
     } else if (this.state === 'paused'){
       this.state = this.pausedFrom || 'running'; this.pausedFrom = null; this.render();
@@ -884,7 +884,7 @@ function formatDur(sec){
 }
 function semanaAtual(){
   const d = Storage.load();
-  const inicio = new Date(d.inicio + 'T00:00:00');
+  const inicio = new Date(String(d.inicio).slice(0, 10) + 'T00:00:00');
   const dias = Math.floor((new Date() - inicio) / 86400000);
   return Math.max(1, Math.floor(dias/7) + 1);
 }
@@ -971,6 +971,7 @@ function renderEvolucao(){
 
 let CHART = null;
 function renderChart(tipoId){
+  if (typeof Chart === 'undefined') return; // biblioteca do gráfico não carregou
   const ex = EXERCICIOS.find(e => e.id === tipoId);
   const regs = Storage.load().registros.filter(r => r.tipo === tipoId).sort((a,b) => new Date(a.data) - new Date(b.data));
   const labels = regs.map(r => new Date(r.data).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}));
@@ -1007,7 +1008,8 @@ window.carregarDemo = () => {
   const hoje = Date.now();
   const demo = [{ tipo:'barra', valor:0 },{ tipo:'barra', valor:1, diasAtras:30 },{ tipo:'abdominal', valor:18 },{ tipo:'abdominal', valor:22, diasAtras:30 },{ tipo:'salto', valor:1.65 },{ tipo:'salto', valor:1.78, diasAtras:30 },{ tipo:'shuttle', valor:16.2 },{ tipo:'shuttle', valor:15.1, diasAtras:30 },{ tipo:'corrida', valor:1600 },{ tipo:'corrida', valor:1850, diasAtras:30 }];
   const d = Storage.load();
-  demo.forEach((x, i) => d.registros.push({ id: Date.now() + i, data: new Date(hoje - (x.diasAtras || 0) * 86400000 - i*3600000).toISOString(), tipo: x.tipo, valor: x.valor }));
+  d.registros = d.registros.filter(r => !r.demo);
+  demo.forEach((x, i) => d.registros.push({ id: Date.now() + i, data: new Date(hoje - (x.diasAtras || 0) * 86400000 - i*3600000).toISOString(), tipo: x.tipo, valor: x.valor, demo: true }));
   Storage.save(d); renderAll(); toast('Dados de exemplo carregados');
 };
 
