@@ -386,9 +386,12 @@ const Names = {
 /* ============================================================ STORAGE ============================================================ */
 const API_URL = 'https://script.google.com/macros/s/AKfycbwrroZ-Hm64koc6PQq7u-u1dv5wpGz-274M39Scazv_cfTiXKN7J-2fOt6z5ETMaTlNdQ/exec';
 
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hojeISO = () => new Date().toISOString().slice(0,10);
+
 const Storage = {
   _cacheKey(){ const u = User.get(); return u ? `tafPRF_cache_${u.id}` : 'tafPRF_cache_guest'; },
-  load(){ const raw = localStorage.getItem(this._cacheKey()); if (raw) return JSON.parse(raw); return { inicio: new Date().toISOString().slice(0,10), registros: [] }; },
+  load(){ const raw = localStorage.getItem(this._cacheKey()); if (raw) return JSON.parse(raw); return { inicio: hojeISO(), registros: [] }; },
   save(d){ localStorage.setItem(this._cacheKey(), JSON.stringify(d)); },
   _log(titulo, msg){
     console.log(`[${titulo}] ${msg}`);
@@ -396,102 +399,61 @@ const Storage = {
     dbg.unshift({ t: new Date().toISOString(), titulo, msg });
     localStorage.setItem('tafPRF_debug', JSON.stringify(dbg.slice(0, 15)));
   },
-  async fetchFromCloud(){
-    const u = User.get(); if (!u) return null;
-    try {
-      const response = await fetch(`${API_URL}?userId=${u.id}&t=${Date.now()}`);
-      const text = await response.text();
-      this._log('GET', `status ${response.status} | ${text.slice(0, 200)}`);
-      let result; try { result = JSON.parse(text); } catch(e){ return null; }
-      if (result.status === 'success'){
-        const local = this.load();
-        const cloudIds = new Set(result.records.map(r => String(r.id)));
-        const pendDel = this._pendDel(u.id);
-        const pendentes = local.registros.filter(r => r.pendente && !cloudIds.has(String(r.id)));
-        this.save({ inicio: local.inicio, registros: result.records.filter(r => !pendDel.includes(String(r.id))).concat(pendentes) });
-        return this.load();
-      }
-      return null;
-    } catch (error) { this._log('GET-ERRO', String(error)); return null; }
-  },
-  async addRegistro(tipo, valor){
-    const u = User.get(); if (!u) return { ok: false, msg: 'Sem usuário' };
-    const num = parseFloat(String(valor).replace(',', '.'));
-    if (!isFinite(num)) return { ok: false, msg: 'Valor inválido' };
-    const d = this.load();
-    const newRecord = { id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 8), data: new Date().toISOString(), tipo, valor: num };
-    d.registros.push({ ...newRecord, pendente: true }); this.save(d);
-    const payload = JSON.stringify({ action: 'add', userId: u.id, record: newRecord });
-    let enviou = false;
-    try {
-      const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: payload });
-      const text = await response.text();
-      this._log('POST', `status ${response.status} | ${text.slice(0, 200)}`);
-      try { const r = JSON.parse(text); enviou = r.status === 'success'; if (!enviou) return { ok: false, msg: r.message || 'Servidor recusou' }; }
-      catch(e){ this._log('POST-PARSE', 'Resposta não-JSON'); }
-    } catch (error) { this._log('POST-ERRO', String(error)); }
-    if (!enviou){
-      try {
-        this._log('POST-NOCORS', 'enviando fallback');
-        await fetch(API_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: payload });
-        enviou = true;
-      } catch (e) { this._log('POST-NOCORS-ERRO', String(e)); }
-    }
-    if (!enviou) return { ok: false, msg: 'Salvo local. Não sincronizou.' };
-    await new Promise(r => setTimeout(r, 1200));
-    const conf = await this.fetchFromCloud();
-    if (conf && conf.registros.some(r => r.id === newRecord.id)) return { ok: true, msg: 'Sincronizado ✓' };
-    return { ok: true, msg: 'Enviado (confirmando…)', warn: true };
-  },
-  async saveName(id, nome){
-    const payload = JSON.stringify({ action: 'setName', userId: id, nome });
-    let ok = false, recusado = false;
-    try {
-      const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: payload });
-      const text = await response.text();
-      this._log('SETNAME', `status ${response.status} | ${text.slice(0, 200)}`);
-      try { const r = JSON.parse(text); ok = r.status === 'success'; recusado = !ok; } catch(e){ this._log('SETNAME-PARSE', 'resposta não-JSON'); }
-    } catch (e) { this._log('SETNAME-ERRO', String(e)); }
-    if (!ok && !recusado){
-      try {
-        this._log('SETNAME-NOCORS', 'enviando fallback');
-        await fetch(API_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: payload });
-        await new Promise(r => setTimeout(r, 1200));
-        const cloud = await this.getCloudName(id);
-        ok = !!cloud && cloud.toLowerCase() === nome.trim().toLowerCase();
-      } catch (e) { this._log('SETNAME-NOCORS-ERRO', String(e)); }
-    }
-    const pend = JSON.parse(localStorage.getItem('tafPRF_names_pending') || '{}');
-    if (!ok){ pend[id] = nome; localStorage.setItem('tafPRF_names_pending', JSON.stringify(pend)); }
-    else { if (pend[id]){ delete pend[id]; localStorage.setItem('tafPRF_names_pending', JSON.stringify(pend)); } localStorage.setItem(`tafPRF_name_synced_${id}`, nome); }
-    return ok;
-  },
-  async ensureNameInCloud(){
-    const u = User.get(); if (!u) return;
-    const nome = Names.get(u.id) || u.nome;
-    if (!nome || nome.startsWith('Atleta ')) return;
-    if (localStorage.getItem(`tafPRF_name_synced_${u.id}`) === nome) return;
-    const cloud = await this.getCloudName(u.id);
-    if (cloud && cloud.toLowerCase() === nome.trim().toLowerCase()){ localStorage.setItem(`tafPRF_name_synced_${u.id}`, nome); return; }
-    if (!cloud) await this.saveName(u.id, nome);
-  },
-  async getCloudName(id){
-    try {
-      const response = await fetch(`${API_URL}?userId=${id}&getName=1&t=${Date.now()}`);
-      const result = JSON.parse(await response.text());
-      if (result.status === 'success' && result.nome) return result.nome;
-      return null;
-    } catch (e) { this._log('GETNAME-ERRO', String(e)); return null; }
-  },
-  async flushPendingNames(){
-    const pend = JSON.parse(localStorage.getItem('tafPRF_names_pending') || '{}');
-    const ids = Object.keys(pend);
-    if (!ids.length) return;
-    for (const id of ids) await this.saveName(id, pend[id]);
-  },
   _pendDelKey(uid){ return `tafPRF_del_pending_${uid}`; },
   _pendDel(uid){ try { return JSON.parse(localStorage.getItem(this._pendDelKey(uid)) || '[]'); } catch(e){ return []; } },
   _savePendDel(uid, arr){ localStorage.setItem(this._pendDelKey(uid), JSON.stringify(arr)); },
+  _dropLocal(id){ const d = this.load(); d.registros = d.registros.filter(r => String(r.id) !== String(id)); this.save(d); },
+
+  // Envia uma ação à API. userId/token vêm do usuário salvo, ou do próprio body (cadastro/login).
+  async _api(body){
+    const u = User.get();
+    const payload = Object.assign({ userId: u ? u.id : '', token: u ? (u.token || '') : '' }, body);
+    try {
+      const response = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(payload) });
+      const text = await response.text();
+      this._log(payload.action, `status ${response.status} | ${text.slice(0,200)}`);
+      return JSON.parse(text);
+    } catch(e){ this._log('API-ERRO', String(e)); return { status:'offline', message:'Sem conexão' }; }
+  },
+
+  register(id, nome, token){ return this._api({ action:'register', userId:id, token, nome, inicio: hojeISO() }); },
+  login(id, token){ return this._api({ action:'login', userId:id, token, inicio: hojeISO() }); },
+
+  async fetchFromCloud(){
+    const u = User.get(); if (!u) return null;
+    let result;
+    try {
+      const r = await fetch(`${API_URL}?userId=${encodeURIComponent(u.id)}&token=${encodeURIComponent(u.token || '')}&t=${Date.now()}`);
+      const text = await r.text();
+      this._log('GET', `status ${r.status} | ${text.slice(0,200)}`);
+      result = JSON.parse(text);
+    } catch(e){ this._log('GET-ERRO', String(e)); return null; }
+    if (result.status !== 'success'){
+      if (['AUTH','NOTOKEN','NOUSER'].includes(result.code)) toast('Código de acesso inválido. Entre novamente.', true);
+      return null;
+    }
+    const local = this.load();
+    const cloudIds = new Set(result.records.map(r => String(r.id)));
+    const pendDel = this._pendDel(u.id);
+    const pendentes = local.registros.filter(r => r.pendente && !cloudIds.has(String(r.id)));
+    this.save({ inicio: result.inicio || local.inicio, registros: result.records.filter(r => !pendDel.includes(String(r.id))).concat(pendentes) });
+    return this.load();
+  },
+
+  async addRegistro(tipo, valor){
+    const u = User.get(); if (!u) return { ok:false, msg:'Sem usuário' };
+    const num = parseFloat(String(valor).replace(',', '.'));
+    if (!isFinite(num)) return { ok:false, msg:'Valor inválido' };
+    const rec = { id: String(Date.now()) + '_' + Math.random().toString(36).slice(2,8), data: new Date().toISOString(), tipo, valor: num };
+    const d = this.load(); d.registros.push(Object.assign({}, rec, { pendente:true })); this.save(d);
+    const r = await this._api({ action:'add', record: rec });
+    if (r.status === 'success'){ await this.fetchFromCloud(); return { ok:true, msg:'Sincronizado ✓' }; }
+    if (r.status === 'offline') return { ok:false, msg:'Salvo no aparelho. Sincroniza depois.' };
+    if (['AUTH','NOTOKEN','NOUSER'].includes(r.code)) return { ok:false, msg:'Sessão inválida. Entre novamente.' };
+    this._dropLocal(rec.id); // o servidor recusou (ex.: valor fora da faixa): não guarda
+    return { ok:false, msg: r.message || 'Servidor recusou o registro' };
+  },
+
   async removeRegistro(id){
     id = String(id);
     const d = this.load(); d.registros = d.registros.filter(r => String(r.id) !== id); this.save(d);
@@ -504,20 +466,17 @@ const Storage = {
     const pend = this._pendDel(u.id); if (!pend.length) return;
     const restantes = [];
     for (const id of pend){
-      try {
-        const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'delete', userId: u.id, record: { id } }) });
-        const r = JSON.parse(await response.text());
-        if (r.status !== 'success') restantes.push(id);
-      } catch (e) { restantes.push(id); }
+      const r = await this._api({ action:'delete', record:{ id } });
+      if (r.status !== 'success') restantes.push(id);
     }
     this._savePendDel(u.id, restantes);
   },
   async flushPendingRecords(){
-    const u = User.get(); if (!u) return;
     const pend = this.load().registros.filter(r => r.pendente);
     for (const r of pend){
       const { pendente, ...rec } = r;
-      try { await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'add', userId: u.id, record: rec }) }); } catch(e){}
+      const res = await this._api({ action:'add', record: rec });
+      if (res.status === 'error' && !['AUTH','NOTOKEN','NOUSER'].includes(res.code)) this._dropLocal(rec.id);
     }
   },
   async sync(){ await this.flushPendingDeletes(); await this.flushPendingRecords(); return await this.fetchFromCloud(); }
@@ -1016,7 +975,7 @@ function renderHistorico(){
   }
   $('#histList').innerHTML = regs.map(r => {
     const ex = EXERCICIOS.find(e => e.id === r.tipo);
-    return `<div class="hist-item"><span class="dot"></span><div class="hist-info"><div class="hist-tipo">${ex ? ex.icone+' '+ex.nome : r.tipo}</div><div class="hist-data">${fmtData(r.data)}</div></div><div class="hist-val">${fmt(r.valor, ex && ex.dec)} <small style="font-size:11px;color:var(--muted)">${ex?ex.un:''}</small></div><button class="hist-del" data-id="${String(r.id).replace(/[&<>"']/g, '')}" onclick="excluir(this.dataset.id)">×</button></div>`;
+    return `<div class="hist-item"><span class="dot"></span><div class="hist-info"><div class="hist-tipo">${ex ? ex.icone+' '+ex.nome : esc(r.tipo)}</div><div class="hist-data">${fmtData(r.data)}</div></div><div class="hist-val">${fmt(r.valor, ex && ex.dec)} <small style="font-size:11px;color:var(--muted)">${ex?ex.un:''}</small></div><button class="hist-del" data-id="${String(r.id).replace(/[&<>"']/g, '')}" onclick="excluir(this.dataset.id)">×</button></div>`;
   }).join('');
 }
 window.excluir = id => { if (!confirm('Excluir este registro?')) return; Storage.removeRegistro(id); renderAll(); toast('Registro excluído'); };
@@ -1099,15 +1058,28 @@ function mostrarModo(mode){
 $$('.setup-tab').forEach(tab => tab.onclick = () => mostrarModo(tab.dataset.mode));
 
 /* ============================================================ CRIAR PERFIL NOVO ============================================================ */
+function gerarToken(){
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint32Array(8); crypto.getRandomValues(bytes);
+  return Array.from(bytes, n => chars[n % chars.length]).join('');
+}
 async function completeSetupNew(){
   const nome = document.getElementById('setupNome').value.trim();
   if (nome.length < 2){ alert('Digite seu nome (mínimo 2 letras).'); return; }
   if (!selectedId){ alert('Escolha um ID.'); return; }
-  const user = { nome, id: selectedId, criadoEm: new Date().toISOString() };
-  User.save(user); Names.set(selectedId, nome);
-  await Storage.saveName(selectedId, nome);
+  const btn = document.getElementById('setupBtn'); const txt = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Criando…';
+  const token = gerarToken();
+  const r = await Storage.register(selectedId, nome, token);
+  btn.disabled = false; btn.textContent = txt;
+  if (r.code === 'EXISTS'){ alert('Esse ID acabou de ser usado por outra pessoa. Vou gerar outras opções.'); renderIdOptions(); return; }
+  if (r.status !== 'success'){ alert(r.message || 'Não foi possível criar o perfil. Verifique sua conexão e tente de novo.'); return; }
+  User.save({ nome, id: selectedId, token, criadoEm: new Date().toISOString() });
+  Names.set(selectedId, nome);
+  Storage.save({ inicio: hojeISO(), registros: [] });
   const oldKey = 'tafPRF_v1', newKey = `tafPRF_data_${selectedId}`;
   if (localStorage.getItem(oldKey) && !localStorage.getItem(newKey)){ localStorage.setItem(newKey, localStorage.getItem(oldKey)); localStorage.removeItem(oldKey); }
+  alert(`Seu código de acesso é:\n\n${token}\n\nGuarde este código. Ele será pedido para entrar com seu ID em outro aparelho.`);
   document.getElementById('setup').classList.remove('active');
   document.getElementById('app').classList.add('ready');
   showApp();
@@ -1116,18 +1088,25 @@ async function completeSetupNew(){
 /* ============================================================ ENTRAR COM ID EXISTENTE ============================================================ */
 async function completeSetupExisting(){
   const id = document.getElementById('setupIdExisting').value.trim();
-  const nomeManual = (document.getElementById('setupNomeExisting').value || '').trim();
   if (!/^\d{3}$/.test(id)){ alert('O ID deve ter exatamente 3 números.'); return; }
+  const token = (prompt(`Código de acesso do ID ${id}:`) || '').trim();
+  if (!token) return;
   const btn = document.getElementById('btnEntrar');
   btn.disabled = true; btn.textContent = 'Verificando…';
-  let nome = null;
-  if (nomeManual.length >= 2){ nome = nomeManual; Names.set(id, nome); await Storage.saveName(id, nome); }
-  if (!nome){ const local = Names.get(id); if (local && !local.startsWith('Atleta ')) nome = local; }
-  if (!nome){ const cloudNome = await Storage.getCloudName(id); if (cloudNome && !cloudNome.startsWith('Atleta ')){ nome = cloudNome; Names.set(id, nome); } }
-  if (!nome) nome = `Atleta ${id}`;
-  User.save({ nome, id, criadoEm: new Date().toISOString() });
-  await Storage.fetchFromCloud();
+  const r = await Storage.login(id, token);
   btn.disabled = false; btn.textContent = 'Entrar com este ID';
+  if (r.status !== 'success'){
+    const msgs = { AUTH:'Código de acesso incorreto.', NOUSER:'ID não encontrado.', TOKEN:'Código de acesso inválido (use de 6 a 20 letras ou números).' };
+    alert(msgs[r.code] || r.message || 'Não foi possível entrar. Verifique sua conexão.');
+    return;
+  }
+  if (r.claimed) alert(`Código de acesso definido para este ID:\n\n${token}\n\nGuarde este código.`);
+  const nome = r.nome || `Atleta ${id}`;
+  User.save({ nome, id, token, criadoEm: new Date().toISOString() });
+  Names.set(id, nome);
+  const antigo = Storage.load();
+  Storage.save({ inicio: r.inicio || hojeISO(), registros: antigo.registros });
+  await Storage.fetchFromCloud();
   document.getElementById('setup').classList.remove('active');
   document.getElementById('app').classList.add('ready');
   showApp();
@@ -1171,18 +1150,8 @@ document.getElementById('setupIdExisting').addEventListener('keydown', e => { if
 (async function boot(){
   initSplashParticles();
   const splashPromise = new Promise(r => setTimeout(r, 3000));
-  const dataPromise = (async () => {
-    await Storage.flushPendingNames();
-    await Storage.ensureNameInCloud();
-    if (User.get()) await Storage.sync();
-  })();
-  const fixNamePromise = (async () => {
-    const u = User.get(); if (!u) return;
-    if (u.nome && !u.nome.startsWith('Atleta ')) return;
-    const cloudNome = await Storage.getCloudName(u.id);
-    if (cloudNome && !cloudNome.startsWith('Atleta ')){ u.nome = cloudNome; User.save(u); Names.set(u.id, cloudNome); }
-  })();
-  await Promise.all([splashPromise, dataPromise, fixNamePromise]);
+  const dataPromise = (async () => { if (User.get()) await Storage.sync(); })();
+  await Promise.all([splashPromise, dataPromise]);
   document.getElementById('splash').classList.add('hide');
   if (window.stopSplashParticles) window.stopSplashParticles();
   setTimeout(() => {
