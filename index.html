@@ -1156,7 +1156,9 @@ document.getElementById('setupIdExisting').addEventListener('keydown', e => { if
   if (window.stopSplashParticles) window.stopSplashParticles();
   setTimeout(() => {
     document.getElementById('splash').style.display = 'none';
-    if (User.get()) showApp(); else showSetup('new');
+    const uAtual = User.get();
+    if (uAtual && !uAtual.token){ User.clear(); showSetup('existing'); }
+    else if (uAtual) showApp(); else showSetup('new');
   }, 560);
 })();
 </script>
